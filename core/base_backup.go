@@ -1,7 +1,6 @@
 package core
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -42,7 +41,7 @@ const (
 // take care manually to backup those since they are not part of the pb_data.
 //
 // Backups can be stored on S3 if it is configured in app.Settings().Backups.
-func (app *BaseApp) CreateBackup(ctx context.Context, name string) error {
+func (app *BaseApp) CreateBackup(name string) error {
 	if app.Store().Has(StoreKeyActiveBackup) {
 		return errors.New("try again later - another backup/restore operation has already been started")
 	}
@@ -53,7 +52,6 @@ func (app *BaseApp) CreateBackup(ctx context.Context, name string) error {
 
 	event := new(BackupEvent)
 	event.App = app
-	event.Context = ctx
 	event.Name = name
 	// default root dir entries to exclude from the backup generation
 	event.Exclude = []string{
@@ -91,7 +89,7 @@ func (app *BaseApp) CreateBackup(ctx context.Context, name string) error {
 		// prevented by postponing file deletions for as long as the active
 		// backup marker is set (see deferredDeletes).
 		dumpPath := filepath.Join(e.App.DataDir(), PgDumpFileName)
-		if err := pgDump(e.Context, e.App, dumpPath); err != nil {
+		if err := pgDump(e.App.Context(), e.App, dumpPath); err != nil {
 			return err
 		}
 		defer os.Remove(dumpPath)
@@ -115,7 +113,7 @@ func (app *BaseApp) CreateBackup(ctx context.Context, name string) error {
 		}
 		defer fsys.Close()
 
-		fsys.SetContext(e.Context)
+		fsys.SetContext(e.App.Context())
 
 		file, err := filesystem.NewFileFromPath(tempPath)
 		if err != nil {
@@ -164,7 +162,7 @@ func (app *BaseApp) CreateBackup(ctx context.Context, name string) error {
 // Note that if your pb_data has custom network mounts as subdirectories, then
 // it is possible the restore to fail during the `os.Rename` operations
 // (see https://github.com/pocketbase/pocketbase/issues/4647).
-func (app *BaseApp) RestoreBackup(ctx context.Context, name string) error {
+func (app *BaseApp) RestoreBackup(name string) error {
 	if app.Store().Has(StoreKeyActiveBackup) {
 		return errors.New("try again later - another backup/restore operation has already been started")
 	}
@@ -175,7 +173,6 @@ func (app *BaseApp) RestoreBackup(ctx context.Context, name string) error {
 
 	event := new(BackupEvent)
 	event.App = app
-	event.Context = ctx
 	event.Name = name
 	// default root dir entries to exclude from the backup restore
 	event.Exclude = []string{LocalBackupsDirName, LocalTempDirName, LocalAutocertCacheDirName, lostFoundDirName}
@@ -198,7 +195,7 @@ func (app *BaseApp) RestoreBackup(ctx context.Context, name string) error {
 		}
 		defer fsys.Close()
 
-		fsys.SetContext(e.Context)
+		fsys.SetContext(e.App.Context())
 
 		if ok, _ := fsys.Exists(name); !ok {
 			return fmt.Errorf("missing or invalid backup file %q to restore", name)
@@ -262,7 +259,7 @@ func (app *BaseApp) RestoreBackup(ctx context.Context, name string) error {
 		}
 
 		// load the dump back into Postgres before swapping the pb_data content
-		if err := pgRestore(e.Context, e.App, extractedDump); err != nil {
+		if err := pgRestore(e.App.Context(), e.App, extractedDump); err != nil {
 			return err
 		}
 
@@ -337,7 +334,7 @@ func (app *BaseApp) registerAutobackupHooks() {
 
 			name := generateBackupName(app, autoPrefix)
 
-			if err := app.CreateBackup(context.Background(), name); err != nil {
+			if err := app.CreateBackup(name); err != nil {
 				app.Logger().Error(
 					"[Backup cron] Failed to create backup",
 					slog.String("name", name),
