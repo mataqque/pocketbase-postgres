@@ -677,6 +677,13 @@ func TestRecordFieldResolverUpdateQuery(t *testing.T) {
 			false,
 			"SELECT DISTINCT \"demo5\".* FROM \"demo5\" LEFT JOIN jsonb_array_elements_text(CASE WHEN [[demo5.rel_many]]::text IS JSON ARRAY THEN [[demo5.rel_many]]::jsonb ELSE jsonb_build_array([[demo5.rel_many]]) END) \"__je-demo5-rel_many\" ON TRUE LEFT JOIN \"demo4\" \"demo5-rel_many\" ON [[demo5-rel_many.id]] = [[__je-demo5-rel_many.value]] WHERE (((to_char(([[demo5-rel_many.created]])::timestamptz, 'YYYY-MM') = TRUE) AND (NOT EXISTS (SELECT 1 FROM (SELECT to_char(([[__mm-demo5-rel_many.created]])::timestamptz, 'YYYY-MM') as [[multiMatchValue]] FROM \"demo5\" \"__mm-demo5\" LEFT JOIN jsonb_array_elements_text(CASE WHEN [[__mm-demo5.rel_many]]::text IS JSON ARRAY THEN [[__mm-demo5.rel_many]]::jsonb ELSE jsonb_build_array([[__mm-demo5.rel_many]]) END) \"__mm-demo5-rel_many-je\" ON TRUE LEFT JOIN \"demo4\" \"__mm-demo5-rel_many\" ON [[__mm-demo5-rel_many.id]] = [[__mm-demo5-rel_many-je.value]] WHERE \"__mm-demo5\".\"id\" = \"demo5\".\"id\") {{__smTEST}} WHERE NOT ([[__smTEST.multiMatchValue]] = TRUE)))))",
 		},
+		{
+			"joins collision check",
+			"collisionTest",
+			"demo1.rel_one.email = demo1_rel_one.email",
+			true,
+			"SELECT DISTINCT \"collisionTest\".* FROM \"collisionTest\" LEFT JOIN \"demo1\" \"collisionTest-demo1\" ON [[collisionTest-demo1.id]] = [[collisionTest.demo1]] LEFT JOIN \"demo1\" \"collisionTest-demo1-rel_one\" ON [[collisionTest-demo1-rel_one.id]] = [[collisionTest-demo1.rel_one]] LEFT JOIN \"users\" \"collisionTest-demo1_rel_one\" ON [[collisionTest-demo1_rel_one.id]] = [[collisionTest.demo1_rel_one]] WHERE COALESCE([[collisionTest-demo1-rel_one.email]], '') = COALESCE([[collisionTest-demo1_rel_one.email]], '')",
+		},
 	}
 
 	for _, s := range scenarios {
