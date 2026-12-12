@@ -12,6 +12,37 @@ See [POSTGRES.md](POSTGRES.md) for how the port actually works.
 
 ## Upstream merges
 
+### v0.41.0 - v0.41.1 — partially merged
+
+Upstream's git endpoint on the new host is not the web url. It is the one
+advertised by its `go-import` meta tag, and it is fetchable:
+
+```bash
+git remote set-url upstream https://ganigeorgiev.com/git/pocketbase/pocketbase
+```
+
+A full clone from it may be cut short; fetching only the new tags on top of the
+existing history works.
+
+**Taken**
+
+- `ServeEvent.StartBannerFunc` and the `Extra` map field on the hook events.
+- Mailer fixes (#7871) for SMTP and `sendmail`.
+- Default `PB_THUMBS_MAX_SOURCE_PIXELS` lowered from `250 << 20` to `100 << 20`.
+- goja bump, which makes the nil-map workaround in `plugins/jsvm/binds.go`
+  unnecessary.
+- `ui/**` and `CHANGELOG.md` match upstream v0.41.1 exactly.
+
+**Deliberately not taken**
+
+- The Go module rename to `ganigeorgiev.com/pocketbase/pocketbase`. This fork
+  keeps `github.com/pocketbase/pocketbase`, so existing `replace` directives and
+  imports keep working. `dbx`, `ozzo-validation`, `tygoja` and `fexpr` stay on
+  their GitHub modules for the same reason.
+- The formatting and link-only commits that came with the rename.
+
+---
+
 ### v0.40.6 — partially merged, and upstream has left GitHub
 
 **Upstream moved off GitHub with this release.** Their README now reads
