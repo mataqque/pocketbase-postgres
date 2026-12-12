@@ -1,3 +1,72 @@
+## v0.43.1
+
+- Disallow expand of hidden `relation` fields for non-superusers.
+    This was reported as security issue by LLM bot but it is treated as regular bug fix because it has little to no implications _(we already require the user to satisfy the View API rule of the related collection on expand enriching)_.
+    The new extra checks simply prevent exposing that X is related to Y via hidden `relation` field for the case when the user has access to both records.
+    ⚠️ The fix required minor breaking change to the definition of the last optional custom function argument of `app.ExpandRecord(record, expands, optFetchFunc)`/`app.ExpandRecords(records, expands, optFetchFunc)`:
+    ```go
+    // old
+    optFetchFunc func(relCollection *core.Collection, relIds []string) ([]*Record, error)
+
+    // new (you can access the related collection via relField.CollectionId)
+    // note that for back-relations relField is a "fake" field constructed only for the expand
+    optFetchFunc func(relField *core.RelationField, relIds []string) ([]*Record, error)
+    ```
+
+- Fixed UI logs "Load more" overlap on heavy logging.
+
+- Bumped `modernc.org/sqlite` to 1.64.0 _(minor performance improvements)_.
+
+- Bumped `golang.org/x/*` dependencies and use Go 1.27.5 to generate the prebuilt binaries since it has some [minor security fixes](https://groups.google.com/g/golang-announce/c/m-SiZ8ZdQyI/m/aUSQXs10AQA) _(mostly resource exhaustion related)_.
+
+
+## v0.43.0
+
+- Added new `app.Context()` and `app.WithContext(ctx)` methods to normalize how `context.Context` is passed to the `core.App` related methods ([#8374](https://ganigeorgiev.com/pocketbase/discussions/8374)).
+    ⚠️ To avoid duplication and ambiguity, the following minor breaking changes were introduced:
+    ```
+    // removed core.App methods
+    app.DeleteWithContext(ctx, m)            -> app.WithContext(ctx).Delete(m)
+    app.AuxDeleteWithContext(ctx, m)         -> app.WithContext(ctx).AuxDelete(m)
+    app.SaveWithContext(ctx, m)              -> app.WithContext(ctx).Save(m)
+    app.SaveNoValidateWithContext(ctx, m)    -> app.WithContext(ctx).SaveNoValidate(m)
+    app.AuxSaveWithContext(ctx, m)           -> app.WithContext(ctx).AuxSave(m)
+    app.AuxSaveNoValidateWithContext(ctx, m) -> app.WithContext(ctx).AuxSaveNoValidate(m)
+    app.ValidateWithContext(ctx, m)          -> app.WithContext(ctx).Validate(m)
+    app.CreateBackup(ctx, name)              -> app.WithContext(ctx).CreateBackup(name)
+    app.RestoreBackup(ctx, name)             -> app.WithContext(ctx).RestoreBackup(name)
+
+    // removed hook events Context field
+    core.ModelEvent.Context      -> removed in favour of core.ModelEvent.App.Context()
+    core.RecordEvent.Context     -> removed in favour of core.RecordEvent.App.Context()
+    core.CollectionEvent.Context -> removed in favour of core.CollectionEvent.App.Context()
+    core.BackupEvent.Context     -> removed in favour of core.BackupEvent.App.Context()
+
+    // miscellaneous
+    forms.RecordUpsert.SetContext(ctx)                -> removed and uses the app context
+    core.PreValidator.PreValidate(ctx, app)           -> core.PreValidator.PreValidate(app)
+    core.PostValidator.PostValidate(ctx, app)         -> core.PostValidator.PostValidate(app)
+    core.Field.ValidateValue(ctx, app, record)        -> core.Field.ValidateValue(app, record)
+    core.Field.ValidateSettings(ctx, app, collection) -> core.Field.ValidateSettings(app, collection)
+    core.RecordInterceptor.Intercept(ctx, app, ...)   -> core.RecordInterceptor.Intercept(app, ...)
+
+    // (very unlikely) because when a custom app context is set we wrap the DB builders,
+    // if you have somewhere in your Go code that do direct type assertions against
+    // the dbx.Builder interface you can use the new Unwrap() method to ensure that
+    // it always resolves to the underlying *dbx.DB/*dbx.Tx value:
+    app.ConcurrentDB().(*dbx.DB) -> app.ConcurrentDB().Unwrap().(*dbx.DB)
+    ```
+
+- Added `new TimeoutContext(sec, [parentCtx?])` JSVM binding so that it can be used with `$app.withContext(ctx)`.
+
+- Refactored the "All-in-one" redirect processing to more gracefully handle client IP address changes during OAuth2 auth.
+    _This is related to [#7758](https://ganigeorgiev.com/pocketbase/discussions/7758) and now instead of throwing an error, in case of a difference between the IP that started the OAuth2 auth and the IP that finalized it, we now show a confirmation page to ask the user if they want to proceed or cancel the authentication entirely._
+
+- Changed the internal JOIN alias concatenation delimiter to prevent accidental collisions with the collection and field names _(thanks D.Wu for reporting it)_.
+
+- Other minor changes (bumped `golang.org/x/*` dependencies, fixed the search dropdown width to avoid layout jumps, added `noscript` tag, etc.).
+
+
 ## v0.42.3
 
 - Increased the auto `VACUUM` deleted logs threshold to 50k to avoid unnecessery running too often.
