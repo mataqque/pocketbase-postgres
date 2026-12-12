@@ -12,6 +12,29 @@ See [POSTGRES.md](POSTGRES.md) for how the port actually works.
 
 ## Upstream merges
 
+### v0.42.0 - v0.42.3 — partially merged
+
+**Taken**
+
+- ⚠️ `rejectUnknownToken` global middleware: a request with an unknown, invalid
+  or expired `Authorization` token is now rejected with 401 instead of being
+  treated as a guest. Routes that read their own credentials from that header
+  must opt out with `.Unbind(apis.DefaultRejectUnknownTokenMiddlewareId)`.
+- Relaxed client IP checks for realtime subscriptions and OAuth2 (#7758).
+- Harmless mid-response network errors logged as `INFO`.
+- S3 `CompleteMultipartUpload` errors returned with a 200 status.
+- `cron.Stop()` race guard, `.jxl` previews and `app.CountLogs()`.
+- Go dependency bumps. `ui/**`, `CHANGELOG.md` and the generated jsvm types match
+  upstream v0.42.3 exactly.
+
+**Deliberately not taken**
+
+- The `VACUUM` and `PRAGMA wal_checkpoint` added to the `__pbLogsCleanup__` cron.
+  They are SQLite maintenance: the pragma is a syntax error in Postgres, and
+  autovacuum already reclaims the space.
+- `modernc.org/*` bumps and the `plugins/update` changes, neither used here.
+- The release Makefile task and the README image.
+
 ### v0.41.0 - v0.41.1 — partially merged
 
 Upstream's git endpoint on the new host is not the web url. It is the one
