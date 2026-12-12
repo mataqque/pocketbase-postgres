@@ -12,6 +12,33 @@ See [POSTGRES.md](POSTGRES.md) for how the port actually works.
 
 ## Upstream merges
 
+### v0.43.0 - v0.43.1 — partially merged
+
+**Taken**
+
+- ⚠️ `app.Context()` and `app.WithContext(ctx)`, with the breaking changes listed
+  in the upstream changelog: the `*WithContext` methods, the hook events
+  `Context` field and the `ctx` argument of `CreateBackup`/`RestoreBackup` are gone.
+  The fork's write pools and `pg_dump` backups use the app context.
+  Note that the after success/error hooks of a transaction receive the app that
+  opened it, so a context set only for the write inside it does not reach them.
+- ⚠️ Expand of hidden `relation` fields is limited to superusers, which changes
+  the `optFetchFunc` signature of `ExpandRecord(s)`.
+- OAuth2 redirect confirmation page when the client IP changes (#7758).
+- Join aliases concatenated with a hyphen, with the Postgres json functions kept.
+- Go dependency bumps. `ui/**`, `CHANGELOG.md` and the generated jsvm types match
+  upstream v0.43.1 exactly.
+
+**Different here**
+
+- `core.UnwrapDB(builder)` replaces upstream's `builder.Unwrap()`, which exists only in
+  the `dbx` published under the new host. This fork stays on
+  `github.com/pocketbase/dbx`.
+
+**Deliberately not taken**
+
+- `modernc.org/*` bumps, not used here, and the `CONTRIBUTING.md` change.
+
 ### v0.42.0 - v0.42.3 — partially merged
 
 **Taken**
