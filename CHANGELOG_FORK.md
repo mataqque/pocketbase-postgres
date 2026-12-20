@@ -12,6 +12,32 @@ See [POSTGRES.md](POSTGRES.md) for how the port actually works.
 
 ## Upstream merges
 
+### v0.43.2 - v0.43.3 — partially merged
+
+**Taken**
+
+- ⚠️ Security fix for improper files handling (#8384), with the v0.43.3 correction
+  for collections with multiple file fields: the record id is validated before
+  any file operation of a new record.
+- Superuser clients can target hidden fields in the realtime subscription filter.
+- `record.GetUnsavedFiles(fieldName)` always returns an initialized slice.
+- `__pbDBOptimize__` runs twice a day. It keeps running `ANALYZE` here, which
+  already covers all tables of both stores.
+- Side-channel notes in `SECURITY.md` and the `golang.org/x/*` bumps. `ui/**`,
+  `CHANGELOG.md` and the generated jsvm types match upstream v0.43.3 exactly.
+
+**Different here**
+
+- The unique id check is not repeated when cleaning up the uploads of a record
+  that failed to save inside a transaction, nor for deletions postponed by a
+  backup. Postgres rejects every query after a failed statement in a transaction,
+  so the check would always fail there and leave the files orphaned. It already
+  passed before the upload.
+
+**Deliberately not taken**
+
+- `PRAGMA optimize=0x1fffe`, SQLite only, and `CHANGELOG_16_22.md`, not kept here.
+
 ### v0.43.0 - v0.43.1 — partially merged
 
 **Taken**
