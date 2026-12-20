@@ -1675,7 +1675,7 @@ func (app *BaseApp) registerBaseHooks() {
 	// run here - autovacuum handles both the space reclamation and the planner
 	// statistics. A plain ANALYZE is still cheap and keeps the estimates fresh
 	// for write-heavy instances.
-	app.Cron().Add("__pbDBOptimize__", "0 0 * * *", func() {
+	app.Cron().Add("__pbDBOptimize__", "0 */12 * * *", func() {
 		_, execErr := app.NonconcurrentDB().NewQuery("ANALYZE").Execute()
 		if execErr != nil {
 			app.Logger().Warn("Failed to run periodic ANALYZE for the main DB", slog.String("error", execErr.Error()))
