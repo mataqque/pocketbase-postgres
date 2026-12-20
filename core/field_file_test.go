@@ -1123,6 +1123,168 @@ func TestFileFieldInterceptTx(t *testing.T) {
 	checkRecordFiles(t, testApp, record, []string{f3.Name, f4.Name})
 }
 
+func TestFileFieldCreateRecordWithManyFileFields(t *testing.T) {
+	testApp, _ := tests.NewTestApp()
+	defer testApp.Cleanup()
+
+	demo1, err := testApp.FindCollectionByNameOrId("demo1")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f1, err := filesystem.NewFileFromBytes([]byte("test"), "new1.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f2, err := filesystem.NewFileFromBytes([]byte("test"), "new2.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f3, err := filesystem.NewFileFromBytes([]byte("test"), "new3.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	record := core.NewRecord(demo1)
+	record.Set("file_one", f1)
+	record.Set("file_many", []any{f2, f3})
+
+	err = testApp.Save(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	checkRecordFiles(t, testApp, record, []string{f1.Name, f2.Name, f3.Name})
+}
+
+// A failed statement aborts the whole Postgres transaction, so the cleanup of
+// the already uploaded files must not depend on any further query in it.
+func TestFileFieldCleanupInAbortedTx(t *testing.T) {
+	scenarios := []struct {
+		name         string
+		activeBackup bool
+	}{
+		{"no backup", false},
+		{"postponed by a running backup", true},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			testApp, _ := tests.NewTestApp()
+			defer testApp.Cleanup()
+
+			collection := core.NewBaseCollection("test_aborted_tx")
+			collection.Fields.Add(
+				&core.TextField{Name: "title"},
+				&core.FileField{Name: "file", MaxSelect: 1},
+			)
+			collection.AddIndex("idx_test_aborted_tx_title", true, "title", "")
+			if err := testApp.Save(collection); err != nil {
+				t.Fatal(err)
+			}
+
+			existing := core.NewRecord(collection)
+			existing.Set("title", "duplicated")
+			if err := testApp.Save(existing); err != nil {
+				t.Fatal(err)
+			}
+
+			file, err := filesystem.NewFileFromBytes([]byte("test"), "new.txt")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			record := core.NewRecord(collection)
+			record.Set("title", "duplicated")
+			record.Set("file", file)
+
+			if s.activeBackup {
+				testApp.Store().Set(core.StoreKeyActiveBackup, "test.zip")
+			}
+
+			txErr := testApp.RunInTransaction(func(txApp core.App) error {
+				saveErr := txApp.Save(record)
+				if saveErr == nil {
+					t.Fatal("Expected the unique index to reject the record")
+				}
+
+				// ensure that the scenario is really about an aborted transaction
+				if _, err := txApp.DB().NewQuery("SELECT 1").Execute(); err == nil {
+					t.Fatal("Expected the transaction to be aborted")
+				}
+
+				return saveErr
+			})
+			if txErr == nil {
+				t.Fatal("Expected transaction error")
+			}
+
+			if s.activeBackup {
+				checkRecordFiles(t, testApp, record, []string{file.Name})
+
+				// closes the backup window and runs the postponed deletions
+				core.EndBackupWindow(testApp.BaseApp)
+			}
+
+			checkRecordFiles(t, testApp, record, []string{})
+		})
+	}
+}
+
+func TestFileFieldCreateWithExistingId(t *testing.T) {
+	testApp, _ := tests.NewTestApp()
+	defer testApp.Cleanup()
+
+	demo1, err := testApp.FindCollectionByNameOrId("demo1")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	original, err := filesystem.NewFileFromBytes([]byte("original"), "original.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	existing := core.NewRecord(demo1)
+	existing.Set("file_one", original)
+	if err := testApp.Save(existing); err != nil {
+		t.Fatal(err)
+	}
+
+	replacement, err := filesystem.NewFileFromBytes([]byte("replaced with a longer content"), "replaced.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	replacement.Name = original.Name // same storage path as the existing file
+
+	record := core.NewRecord(demo1)
+	record.Id = existing.Id
+	record.Set("file_one", replacement)
+
+	// skip the validators to reach the file operations
+	if err := testApp.SaveNoValidate(record); err == nil {
+		t.Fatal("Expected the duplicated id to be rejected")
+	}
+
+	checkRecordFiles(t, testApp, existing, []string{original.Name})
+
+	fsys, err := testApp.NewFilesystem()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fsys.Close()
+
+	attrs, err := fsys.Attributes(existing.BaseFilesPath() + "/" + original.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if attrs.Size != original.Size {
+		t.Fatalf("Expected the existing file to be untouched, got %#v", attrs)
+	}
+}
+
 // -------------------------------------------------------------------
 
 func checkRecordFiles(t *testing.T, testApp core.App, record *core.Record, expectedKeys []string) {
