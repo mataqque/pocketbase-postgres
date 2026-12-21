@@ -222,6 +222,17 @@ func realtimeSetSubscriptions(e *core.RequestEvent) error {
 		// subscribe to the new subscriptions
 		e.Client.Subscribe(e.Subscriptions...)
 
+		// extra guard for modern browsers to require oauth2 redirect confirmation
+		// in case the origin of the request is from a different host
+		if e.Client.HasSubscription(oauth2SubscriptionTopic) {
+			secFetchSite := e.Request.Header.Get("sec-fetch-site")
+			if secFetchSite != "" && secFetchSite != "same-origin" && secFetchSite != "same-site" {
+				e.Client.Set(oauth2RequireConfirmationStoreKey, true)
+			} else {
+				e.Client.Unset(oauth2RequireConfirmationStoreKey)
+			}
+		}
+
 		e.App.Logger().Debug(
 			"Realtime subscriptions updated",
 			slog.String("clientId", e.Client.Id()),
