@@ -152,8 +152,11 @@ func realtimeConnect(e *core.RequestEvent) error {
 					return nil
 				}
 
-				idleTimer.Stop()
-				idleTimer.Reset(ce.IdleTimeout)
+				// exclude oauth2 clients from extending the idle timeout
+				if !ce.Client.HasSubscription(oauth2SubscriptionTopic) {
+					idleTimer.Stop()
+					idleTimer.Reset(ce.IdleTimeout)
+				}
 			case <-ce.Request.Context().Done():
 				// connection is closed
 				ce.App.Logger().Debug(
