@@ -66,6 +66,9 @@ jobs:
         run: docker compose --profile test up -d --wait postgres-test
 
       - name: Run tests
+        env:
+          # for the tests of the default connection, which expect it in 5432
+          PB_DB_URL: postgres://pocketbase:pocketbase@localhost:5433/pocketbase_test?sslmode=disable
         run: go test ./...
 
       # arm64 images are built on an amd64 runner

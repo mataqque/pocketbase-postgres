@@ -128,14 +128,13 @@ func verifyBackupContent(app core.App, path string) error {
 	}
 
 	expectedRootEntries := []string{
+		core.PgDumpFileName,
 		"storage",
-		"data.db",
-		"data.db-shm",
-		"data.db-wal",
-		"auxiliary.db",
-		"auxiliary.db-shm",
-		"auxiliary.db-wal",
 		".gitignore",
+		// part of the test data dir
+		"fixture.json",
+		"data.db",
+		"auxiliary.db",
 	}
 
 	entries, err := os.ReadDir(dir)
