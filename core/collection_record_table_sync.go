@@ -185,16 +185,37 @@ func normalizeSingleVsMultipleFieldChanges(app App, newCollection *Collection, o
 			// -------------------------------------------------------
 
 			// temporary drop all views to prevent reference errors during the columns renaming
+			//
+			// note: sorted by their dependencies because Postgres, unlike SQLite,
+			// refuses to restore a view before the views that it selects from
 			views := []struct {
 				Name string `db:"name"`
 				SQL  string `db:"sql"`
 			}{}
 			err := txApp.DB().NewQuery(`
-				SELECT c.relname AS name,
-					'CREATE VIEW ' || quote_ident(c.relname) || ' AS ' || pg_get_viewdef(c.oid) AS sql
-				FROM pg_class c
-				JOIN pg_namespace n ON n.oid = c.relnamespace
-				WHERE n.nspname = current_schema() AND c.relkind = 'v'
+				WITH RECURSIVE
+				views AS (
+					SELECT c.oid, c.relname
+					FROM pg_class c
+					JOIN pg_namespace n ON n.oid = c.relnamespace
+					WHERE n.nspname = current_schema() AND c.relkind = 'v'
+				),
+				levels AS (
+					SELECT oid, 0 AS level FROM views
+					UNION
+					SELECT r.ev_class, l.level + 1
+					FROM levels l
+					JOIN pg_depend d ON d.refobjid = l.oid
+						AND d.refclassid = 'pg_class'::regclass
+						AND d.classid = 'pg_rewrite'::regclass
+					JOIN pg_rewrite r ON r.oid = d.objid AND r.ev_class != l.oid
+				)
+				SELECT v.relname AS name,
+					'CREATE VIEW ' || quote_ident(v.relname) || ' AS ' || pg_get_viewdef(v.oid) AS sql
+				FROM views v
+				JOIN levels l ON l.oid = v.oid
+				GROUP BY v.oid, v.relname
+				ORDER BY max(l.level), v.oid
 			`).All(&views)
 			if err != nil {
 				return err

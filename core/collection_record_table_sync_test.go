@@ -128,6 +128,52 @@ func getTotalViews(app core.App) (int, error) {
 	return total, err
 }
 
+// Postgres returns the views in no particular order and refuses to create one
+// before the views that it selects from.
+func TestFieldNormalizationWithDependentViews(t *testing.T) {
+	t.Parallel()
+
+	app, _ := tests.NewTestApp()
+	defer app.Cleanup()
+
+	// a_dependent is the oldest view but it ends up selecting from the newer
+	// ones, which are replaced again to also be the last in the catalog
+	for _, sql := range []string{
+		`CREATE VIEW a_dependent AS SELECT 'test'::text AS id`,
+		`CREATE VIEW b_dependent AS SELECT 'test'::text AS id`,
+		`CREATE VIEW c_base AS SELECT id FROM demo1`,
+		`CREATE OR REPLACE VIEW b_dependent AS SELECT id FROM c_base`,
+		`CREATE OR REPLACE VIEW a_dependent AS SELECT b.id FROM b_dependent b JOIN c_base c ON c.id = b.id`,
+		`CREATE OR REPLACE VIEW b_dependent AS SELECT id FROM c_base`,
+		`CREATE OR REPLACE VIEW c_base AS SELECT id FROM demo1`,
+	} {
+		if _, err := app.DB().NewQuery(sql).Execute(); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	collection, err := app.FindCollectionByNameOrId("demo1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	collection.Fields.GetByName("select_one").(*core.SelectField).MaxSelect = 2
+
+	if err := app.Save(collection); err != nil {
+		t.Fatal(err)
+	}
+
+	var totalDependent, totalBase int
+	if err := app.DB().NewQuery("SELECT count(*) FROM a_dependent").Row(&totalDependent); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.DB().NewQuery("SELECT count(*) FROM demo1").Row(&totalBase); err != nil {
+		t.Fatal(err)
+	}
+	if totalDependent == 0 || totalDependent != totalBase {
+		t.Fatalf("Expected %d restored view rows, got %d", totalBase, totalDependent)
+	}
+}
+
 func TestSingleVsMultipleValuesNormalization(t *testing.T) {
 	t.Parallel()
 

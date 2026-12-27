@@ -467,6 +467,14 @@ Each log is now saved in its own savepoint, so only the rejected one is lost
 batch went from 14 ms to 30 ms on a local server, outside of the request. A
 batch that fails as a whole is no longer silent.
 
+### Views restored by their dependencies
+
+Changing a field between single and multiple drops all views and restores them
+after. They were restored in the order Postgres listed them, which is not
+guaranteed, so when a view selecting from another one came first the change
+failed with `relation "..." does not exist`. They are now sorted by their
+dependencies.
+
 ### Connection pools
 
 Reads and writes use separate pools, sized as a set to fit a stock Postgres
