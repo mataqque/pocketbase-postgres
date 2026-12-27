@@ -67,9 +67,9 @@ services:
     # deployment needs only this file and .env - no source checkout
     #
     # to run a locally built image instead:
-    #   docker build -t ghcr.io/forgemind-tech/pocketbase-postgres:local .
+    #   docker build -t ghcr.io/mataqque/pocketbase-postgres:local .
     #   PB_IMAGE_TAG=local docker compose -f docker-compose.prod.yml up -d
-    image: ghcr.io/forgemind-tech/pocketbase-postgres:${PB_IMAGE_TAG:-latest}
+    image: ghcr.io/mataqque/pocketbase-postgres:${PB_IMAGE_TAG:-latest}
     restart: unless-stopped
     depends_on:
       postgres:

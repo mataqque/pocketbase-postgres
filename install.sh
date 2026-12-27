@@ -47,7 +47,7 @@
 #   --yes             accept defaults, never prompt
 set -eu
 
-REPO_IMAGE="${PB_IMAGE_REPO:-ghcr.io/forgemind-tech/pocketbase-postgres}"
+REPO_IMAGE="${PB_IMAGE_REPO:-ghcr.io/mataqque/pocketbase-postgres}"
 MIN_PASSWORD_LEN=8
 
 INSTALL_DIR="./pocketbase"

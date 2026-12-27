@@ -442,6 +442,17 @@ normalizes its text form, so a serialized array reads `["a", "c"]` where SQLite
 stored `["a","c"]`. Only patterns spanning the separator are affected.
 
 See `core/postgres_filter_casts_test.go`.
+### Releases
+
+A push only builds and tests. **Actions > basebuild > Run workflow**, on `master`,
+also publishes a GitHub release and the `ghcr.io/mataqque/pocketbase-postgres`
+image, once the tests pass. The tag is `v<upstream version>-pg.<N>`: the first
+version of `CHANGELOG.md`, and a counter that goes up with each release
+(`.github/scripts/release-tag.sh`). A tag pushed by hand does not publish anything.
+
+`pocketbase update`, `install.sh` and `docker-compose.prod.yml` use the releases
+and the image of this repository.
+
 ### Logs writes
 
 Logs are written in batches, each one in a single transaction. Upstream logs a
