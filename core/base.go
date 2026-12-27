@@ -1720,6 +1720,30 @@ func getLoggerMinLevel(app App) slog.Level {
 	return minLevel
 }
 
+// auxSaveInSavepoint saves the model in its own savepoint of the txApp transaction.
+//
+// Postgres aborts the whole transaction when a statement fails, so without it
+// a single rejected model will discard everything else written by txApp.
+func auxSaveInSavepoint(txApp App, model Model) error {
+	db := txApp.AuxNonconcurrentDB()
+
+	// note: separate queries because pgx doesn't allow multiple commands in one Execute()
+	if _, err := db.NewQuery("SAVEPOINT pb_aux_save").Execute(); err != nil {
+		return err
+	}
+
+	saveErr := txApp.AuxSave(model)
+	if saveErr != nil {
+		if _, err := db.NewQuery("ROLLBACK TO SAVEPOINT pb_aux_save").Execute(); err != nil {
+			return errors.Join(saveErr, err)
+		}
+	}
+
+	_, err := db.NewQuery("RELEASE SAVEPOINT pb_aux_save").Execute()
+
+	return errors.Join(saveErr, err)
+}
+
 func (app *BaseApp) initLogger() error {
 	var stopped atomic.Bool
 
@@ -1738,7 +1762,7 @@ func (app *BaseApp) initLogger() error {
 		// note: based on several local tests there is no
 		// significant performance difference between small number
 		// of separate write queries vs 1 big INSERT
-		app.AuxRunInTransaction(func(txApp App) error {
+		txErr := app.AuxRunInTransaction(func(txApp App) error {
 			model := &Log{}
 			for _, l := range logs {
 				model.MarkAsNew()
@@ -1748,13 +1772,16 @@ func (app *BaseApp) initLogger() error {
 				model.Data = l.Data
 				model.Created, _ = types.ParseDateTime(l.Time)
 
-				if err := txApp.AuxSave(model); err != nil {
+				if err := auxSaveInSavepoint(txApp, model); err != nil {
 					log.Println("Failed to write log", model, err)
 				}
 			}
 
 			return nil
 		})
+		if txErr != nil {
+			log.Println("Failed to write logs batch", txErr)
+		}
 	}
 
 	handler := logger.NewBatchHandler(logger.BatchOptions{

@@ -17,6 +17,7 @@ import (
 	"github.com/pocketbase/pocketbase/tests"
 	"github.com/pocketbase/pocketbase/tools/logger"
 	"github.com/pocketbase/pocketbase/tools/mailer"
+	"github.com/pocketbase/pocketbase/tools/security"
 )
 
 func TestNewBaseApp(t *testing.T) {
@@ -439,6 +440,96 @@ func TestBaseAppLoggerWrites(t *testing.T) {
 			// (see TestBaseAppLoggerWritesAwaited for a flaky but real timer test)
 		})
 	})
+}
+
+// In Postgres a failed statement aborts the whole transaction, so without
+// isolation a single rejected log takes with it the entire batch.
+func TestBaseAppLoggerWritesRejectedLog(t *testing.T) {
+	t.Parallel()
+
+	app, _ := tests.NewTestApp()
+	defer app.Cleanup()
+
+	app.Settings().Logs.MaxDays = 2
+
+	handler, ok := app.Logger().Handler().(*logger.BatchHandler)
+	if !ok {
+		t.Fatalf("Expected *logger.BatchHandler, got %T", app.Logger().Handler())
+	}
+
+	// random and therefore incompressible, aka. above the max btree index row size
+	longMessage := "long_" + security.PseudorandomString(7000)
+
+	type entry struct {
+		message string
+		attr    string
+	}
+
+	scenarios := []struct {
+		name     string
+		entries  []entry
+		expected []string
+	}{
+		{
+			"no rejected",
+			[]entry{{"a", ""}, {"b", ""}, {"c", ""}},
+			[]string{"a", "b", "c"},
+		},
+		{
+			"NUL in the message",
+			[]entry{{"a", ""}, {"GET /\x00", ""}, {"c", ""}},
+			[]string{"a", "c"},
+		},
+		{
+			"NUL in the data",
+			[]entry{{"a", ""}, {"b", "\x00"}, {"c", ""}},
+			[]string{"a", "c"},
+		},
+		{
+			"invalid UTF-8 in the message",
+			[]entry{{"a", ""}, {"GET /\xff", ""}, {"c", ""}},
+			[]string{"a", "c"},
+		},
+		{
+			"message too long for its index",
+			[]entry{{"a", ""}, {longMessage, ""}, {"c", ""}},
+			[]string{"a", "c"},
+		},
+		{
+			"first, consecutive and last",
+			[]entry{{"\x00", ""}, {"a", ""}, {"\x00", ""}, {"\x00", ""}, {"b", ""}, {"\x00", ""}},
+			[]string{"a", "b"},
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			// clear the logs from the previous scenario
+			if err := app.DeleteOldLogs(time.Now().Add(1 * time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+
+			for _, e := range s.entries {
+				app.Logger().Error(e.message, "attr", e.attr)
+			}
+
+			// flush and wait for the write to complete
+			err := handler.WriteAll(context.WithValue(context.Background(), logger.BlockKey, true))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			messages := []string{}
+			err = app.LogQuery().Select("message").OrderBy("message").Column(&messages)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if !slices.Equal(messages, s.expected) {
+				t.Fatalf("Expected logs\n%q\ngot\n%q", s.expected, messages)
+			}
+		})
+	}
 }
 
 func TestBaseAppLoggerWritesAwaited(t *testing.T) {

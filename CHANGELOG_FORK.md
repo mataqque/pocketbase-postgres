@@ -442,6 +442,20 @@ normalizes its text form, so a serialized array reads `["a", "c"]` where SQLite
 stored `["a","c"]`. Only patterns spanning the separator are affected.
 
 See `core/postgres_filter_casts_test.go`.
+### Logs writes
+
+Logs are written in batches, each one in a single transaction. Upstream logs a
+failed insert and continues with the next one, which is fine in SQLite, but
+Postgres aborts the whole transaction and **discards the entire batch**, up to
+200 logs. A single request was enough to trigger it, no auth required: a NUL
+byte in the url (`/%00`), or a url above the ~2.7kB row limit of
+`idx_logs_message`.
+
+Each log is now saved in its own savepoint, so only the rejected one is lost
+(it is still printed to stderr). It costs two extra round trips per log: a full
+batch went from 14 ms to 30 ms on a local server, outside of the request. A
+batch that fails as a whole is no longer silent.
+
 ### Connection pools
 
 Reads and writes use separate pools, sized as a set to fit a stock Postgres

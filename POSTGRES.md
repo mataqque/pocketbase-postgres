@@ -341,6 +341,7 @@ Two Postgres behaviours cause most porting bugs here:
 1. **A failed statement aborts the whole transaction.** Any "best effort" query
    whose error is logged and ignored will poison every later statement in the
    same transaction (`SQLSTATE 25P02`). Upstream had several of these as SQLite
-   pragmas.
+   pragmas. When the failure must be tolerated, isolate it in a savepoint as the
+   logs writes do (`auxSaveInSavepoint`).
 2. **pgx uses the extended protocol**, which rejects multiple commands in one
    `Execute()`. Split multi-statement DDL into separate calls.
