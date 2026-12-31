@@ -12,6 +12,22 @@ See [POSTGRES.md](POSTGRES.md) for how the port actually works.
 
 ## Upstream merges
 
+### v0.44.0 — merged
+
+**Taken**
+
+- System `tokenKeyChanged:true` prop on auth record updates that invalidate the
+  previous tokens (#8392). It is now a reserved field name in auth collections.
+- `Sec-Fetch-Site` check of the all-in-one OAuth2 flow: when the flow is started
+  from another site, the user is asked for confirmation.
+- Realtime clients waiting for an OAuth2 redirect no longer extend their idle
+  timeout.
+- OAuth2 providers without a username field generate one from the display name.
+- `inflector.Slugify` and the `$inflector.*` JSVM helpers.
+- File tests for conflicting records.
+- goja bumps. `ui/**`, `CHANGELOG.md` and the generated jsvm types match
+  upstream v0.44.0 exactly.
+
 ### v0.43.2 - v0.43.3 — partially merged
 
 **Taken**
